@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
   ActivityIndicator,
@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, useFocusEffect } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -28,23 +28,36 @@ function Placeholder({ title }) {
   );
 }
 
-function HomeScreen() {
+function HomeScreen({ token }) {
   const [data, setData] = useState(null);
+  const [myRashi, setMyRashi] = useState(null);
   const [lang, setLang] = useState('ne');
+  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch(API_URL + '/rashifal');
-        const json = await res.json();
-        setData(json);
-      } catch (err) {
-        setError('Cannot reach server');
-      }
+  const load = useCallback(async () => {
+    try {
+      const rashifalRes = await fetch(API_URL + '/rashifal');
+      const rashifalJson = await rashifalRes.json();
+
+      const profileRes = await fetch(API_URL + '/profile', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      const profileJson = await profileRes.json();
+
+      setData(rashifalJson);
+      setMyRashi(profileJson.rashi ? profileJson.rashi.english : null);
+      setError('');
+    } catch (err) {
+      setError('Cannot reach server');
     }
-    load();
-  }, []);
+  }, [token]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   if (error) {
     return (
@@ -62,23 +75,46 @@ function HomeScreen() {
     );
   }
 
+  const mine = myRashi
+    ? data.readings.find((item) => item.rashi === myRashi)
+    : null;
+
+  const list = mine && !showAll ? [mine] : data.readings;
+
   return (
     <View style={styles.screen}>
       <Text style={styles.date}>{data.date}</Text>
+
       <View style={styles.row}>
         <Button title="Nepali" onPress={() => setLang('ne')} />
         <Button title="English" onPress={() => setLang('en')} />
       </View>
+
+      {!mine ? (
+        <Text style={styles.hint}>
+          Set your birth date and time in Profile to see your own rashifal.
+        </Text>
+      ) : null}
+
       <FlatList
-        data={data.readings}
+        data={list}
         keyExtractor={(item) => item.rashi}
         renderItem={({ item }) => (
-          <View style={styles.card}>
+          <View style={item.rashi === myRashi ? styles.cardMine : styles.card}>
             <Text style={styles.cardTitle}>{item.rashi}</Text>
             <Text style={styles.cardBody}>{lang === 'ne' ? item.ne : item.en}</Text>
           </View>
         )}
       />
+
+      {mine ? (
+        <View style={styles.toggle}>
+          <Button
+            title={showAll ? 'Show only mine' : 'Show all 12'}
+            onPress={() => setShowAll(!showAll)}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -321,7 +357,9 @@ export default function App() {
   return (
     <NavigationContainer>
       <Tab.Navigator>
-        <Tab.Screen name="Home" component={HomeScreen} />
+        <Tab.Screen name="Home">
+          {() => <HomeScreen token={token} />}
+        </Tab.Screen>
         <Tab.Screen name="Scan" component={ScanScreen} />
         <Tab.Screen name="Readings" component={ReadingsScreen} />
         <Tab.Screen name="Profile">
@@ -361,6 +399,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
   },
+  hint: {
+    fontSize: 13,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
   row: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -374,6 +418,13 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 10,
   },
+  cardMine: {
+    borderWidth: 2,
+    borderColor: '#333',
+    borderRadius: 8,
+    padding: 14,
+    marginBottom: 10,
+  },
   cardTitle: {
     fontSize: 16,
     fontWeight: '600',
@@ -382,6 +433,9 @@ const styles = StyleSheet.create({
   cardBody: {
     fontSize: 14,
     lineHeight: 20,
+  },
+  toggle: {
+    paddingVertical: 12,
   },
   input: {
     width: '100%',
