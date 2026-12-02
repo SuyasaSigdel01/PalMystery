@@ -257,24 +257,25 @@ function LockScreen({ onUnlock }) {
   );
 }
 
-function LoginScreen({ onLogin }) {
+function AuthScreen({ onLogin }) {
+  const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function handleLogin() {
+  async function submit() {
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(API_URL + '/login', {
+      const res = await fetch(API_URL + '/' + mode, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email, password: password }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.detail || 'Login failed');
+        setError(data.detail || 'Failed');
         return;
       }
       onLogin(data.token);
@@ -303,8 +304,25 @@ function LoginScreen({ onLogin }) {
         value={password}
         onChangeText={setPassword}
       />
-      <Button title={busy ? 'Please wait' : 'Log in'} onPress={handleLogin} disabled={busy} />
+      <Button
+        title={busy ? 'Please wait' : mode === 'login' ? 'Log in' : 'Create account'}
+        onPress={submit}
+        disabled={busy}
+      />
       <Text style={styles.error}>{error}</Text>
+      <View style={styles.switchMode}>
+        <Button
+          title={
+            mode === 'login'
+              ? 'New here? Create an account'
+              : 'Already have an account? Log in'
+          }
+          onPress={() => {
+            setMode(mode === 'login' ? 'signup' : 'login');
+            setError('');
+          }}
+        />
+      </View>
       <StatusBar style="auto" />
     </View>
   );
@@ -347,7 +365,7 @@ export default function App() {
   }
 
   if (!token) {
-    return <LoginScreen onLogin={handleLogin} />;
+    return <AuthScreen onLogin={handleLogin} />;
   }
 
   if (!unlocked) {
@@ -447,6 +465,9 @@ const styles = StyleSheet.create({
   },
   logout: {
     marginTop: 32,
+  },
+  switchMode: {
+    marginTop: 24,
   },
   error: {
     color: '#c00',
