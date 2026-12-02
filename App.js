@@ -12,6 +12,7 @@ import {
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as SecureStore from 'expo-secure-store';
+import * as LocalAuthentication from 'expo-local-authentication';
 
 const API_URL = 'http://192.168.1.64:8000';
 const TOKEN_KEY = 'palmystery_token';
@@ -100,6 +101,46 @@ function ProfileScreen({ onLogout }) {
   );
 }
 
+function LockScreen({ onUnlock }) {
+  const [error, setError] = useState('');
+
+  async function tryUnlock() {
+    setError('');
+
+    const hasHardware = await LocalAuthentication.hasHardwareAsync();
+    const enrolled = await LocalAuthentication.isEnrolledAsync();
+
+    if (!hasHardware || !enrolled) {
+      onUnlock();
+      return;
+    }
+
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: 'Unlock PalMystery',
+    });
+
+    if (result.success) {
+      onUnlock();
+    } else {
+      setError('Unlock cancelled');
+    }
+  }
+
+  useEffect(() => {
+    tryUnlock();
+  }, []);
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>PalMystery</Text>
+      <Text style={styles.cardBody}>Locked</Text>
+      <Text style={styles.error}>{error}</Text>
+      <Button title="Unlock" onPress={tryUnlock} />
+      <StatusBar style="auto" />
+    </View>
+  );
+}
+
 function LoginScreen({ onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -156,6 +197,7 @@ function LoginScreen({ onLogin }) {
 export default function App() {
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [unlocked, setUnlocked] = useState(false);
 
   useEffect(() => {
     async function loadToken() {
@@ -171,11 +213,13 @@ export default function App() {
   async function handleLogin(newToken) {
     await SecureStore.setItemAsync(TOKEN_KEY, newToken);
     setToken(newToken);
+    setUnlocked(true);
   }
 
   async function handleLogout() {
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     setToken(null);
+    setUnlocked(false);
   }
 
   if (loading) {
@@ -188,6 +232,10 @@ export default function App() {
 
   if (!token) {
     return <LoginScreen onLogin={handleLogin} />;
+  }
+
+  if (!unlocked) {
+    return <LockScreen onUnlock={() => setUnlocked(true)} />;
   }
 
   return (
