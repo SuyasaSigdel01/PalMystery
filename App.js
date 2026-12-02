@@ -14,8 +14,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 
-const API_URL = 'http://192.168.1.64:8000';
-const TOKEN_KEY = 'palmystery_token';
+import ScanScreen from './screens/ScanScreen';
+import { API_URL, TOKEN_KEY } from './config';
 
 const Tab = createBottomTabNavigator();
 
@@ -117,10 +117,6 @@ function HomeScreen({ token }) {
       ) : null}
     </View>
   );
-}
-
-function ScanScreen() {
-  return <Placeholder title="Scan" />;
 }
 
 function ReadingsScreen() {
