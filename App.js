@@ -91,11 +91,91 @@ function ReadingsScreen() {
   return <Placeholder title="Readings" />;
 }
 
-function ProfileScreen({ onLogout }) {
+function ProfileScreen({ token, onLogout }) {
+  const [profile, setProfile] = useState(null);
+  const [birthDate, setBirthDate] = useState('');
+  const [birthTime, setBirthTime] = useState('');
+  const [birthPlace, setBirthPlace] = useState('');
+  const [status, setStatus] = useState('');
+
+  async function load() {
+    try {
+      const res = await fetch(API_URL + '/profile', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      const data = await res.json();
+      setProfile(data);
+      setBirthDate(data.birth_date || '');
+      setBirthTime(data.birth_time || '');
+      setBirthPlace(data.birth_place || '');
+    } catch (err) {
+      setStatus('Cannot reach server');
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function save() {
+    setStatus('Saving');
+    try {
+      const res = await fetch(API_URL + '/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + token,
+        },
+        body: JSON.stringify({
+          birth_date: birthDate,
+          birth_time: birthTime,
+          birth_place: birthPlace,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.detail || 'Save failed');
+        return;
+      }
+      setStatus('Saved');
+      load();
+    } catch (err) {
+      setStatus('Cannot reach server');
+    }
+  }
+
   return (
-    <View style={styles.container}>
+    <View style={styles.screen}>
       <Text style={styles.title}>Profile</Text>
-      <Button title="Log out" onPress={onLogout} />
+      <Text style={styles.cardBody}>{profile ? profile.email : ''}</Text>
+      <Text style={styles.rashi}>
+        {profile && profile.rashi
+          ? profile.rashi.english + '  ' + profile.rashi.nepali
+          : 'Rashi not set'}
+      </Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Birth date, e.g. 1998-04-23"
+        value={birthDate}
+        onChangeText={setBirthDate}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Birth time, e.g. 14:30"
+        value={birthTime}
+        onChangeText={setBirthTime}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Birth place"
+        value={birthPlace}
+        onChangeText={setBirthPlace}
+      />
+      <Button title="Save" onPress={save} />
+      <Text style={styles.cardBody}>{status}</Text>
+      <View style={styles.logout}>
+        <Button title="Log out" onPress={onLogout} color="#c00" />
+      </View>
       <StatusBar style="auto" />
     </View>
   );
@@ -245,7 +325,7 @@ export default function App() {
         <Tab.Screen name="Scan" component={ScanScreen} />
         <Tab.Screen name="Readings" component={ReadingsScreen} />
         <Tab.Screen name="Profile">
-          {() => <ProfileScreen onLogout={handleLogout} />}
+          {() => <ProfileScreen token={token} onLogout={handleLogout} />}
         </Tab.Screen>
       </Tab.Navigator>
     </NavigationContainer>
@@ -268,7 +348,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    marginBottom: 24,
+    marginBottom: 12,
+  },
+  rashi: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginVertical: 12,
   },
   date: {
     fontSize: 14,
@@ -305,6 +390,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     padding: 12,
     marginBottom: 12,
+  },
+  logout: {
+    marginTop: 32,
   },
   error: {
     color: '#c00',
