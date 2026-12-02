@@ -2,11 +2,12 @@
 
 import bcrypt
 import jwt
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from db import Base, User, engine, get_db
+from jyotish import moon_rashi
 from rashifal import get_for_date
 
 SECRET_KEY = "dev-secret-change-me"
@@ -22,6 +23,14 @@ app = FastAPI()
 class Credentials(BaseModel):
     email: str
     password: str
+
+
+class BirthDetails(BaseModel):
+    birth_date: str
+    birth_time: str
+    birth_place: str = None
+    latitude: float = None
+    longitude: float = None
 
 
 def hash_password(password: str) -> str:
@@ -42,6 +51,39 @@ def make_token(user_id: int) -> str:
 
 def nepal_today() -> str:
     return datetime.now(NEPAL_TZ).strftime("%Y-%m-%d")
+
+
+def get_current_user(
+    authorization: str = Header(None), db: Session = Depends(get_db)
+) -> User:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing token")
+
+    token = authorization.split(" ", 1)[1]
+
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    user = db.query(User).filter(User.id == int(payload["sub"])).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+
+    return user
+
+
+def rashi_for(user: User):
+    if not user.birth_date or not user.birth_time:
+        return None
+
+    try:
+        year, month, day = [int(p) for p in user.birth_date.split("-")]
+        hour, minute = [int(p) for p in user.birth_time.split(":")]
+    except ValueError:
+        return None
+
+    return moon_rashi(year, month, day, hour, minute)
 
 
 @app.get("/health")
@@ -69,6 +111,35 @@ def login(creds: Credentials, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Wrong email or password")
 
     return {"token": make_token(user.id)}
+
+
+@app.get("/profile")
+def read_profile(user: User = Depends(get_current_user)):
+    return {
+        "email": user.email,
+        "birth_date": user.birth_date,
+        "birth_time": user.birth_time,
+        "birth_place": user.birth_place,
+        "rashi": rashi_for(user),
+    }
+
+
+@app.put("/profile")
+def update_profile(
+    details: BirthDetails,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user.birth_date = details.birth_date
+    user.birth_time = details.birth_time
+    user.birth_place = details.birth_place
+    user.latitude = details.latitude
+    user.longitude = details.longitude
+
+    db.commit()
+    db.refresh(user)
+
+    return {"ok": True, "rashi": rashi_for(user)}
 
 
 @app.get("/rashifal")
