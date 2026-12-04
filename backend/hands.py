@@ -1,4 +1,6 @@
-﻿import cv2
+﻿import math
+
+import cv2
 import mediapipe as mp
 import numpy as np
 
@@ -14,22 +16,44 @@ MIN_FILL = 0.15
 MAX_OFFSET = 0.2
 MIN_SHARPNESS = 60.0
 
+WRIST = 0
+INDEX_MCP = 5
+MIDDLE_MCP = 9
+MIDDLE_TIP = 12
+PINKY_MCP = 17
 
-def analyse(image_bytes):
+
+def _distance(a, b):
+    return math.hypot(a.x - b.x, a.y - b.y)
+
+
+def _landmarks(image_bytes):
     array = np.frombuffer(image_bytes, dtype=np.uint8)
     image = cv2.imdecode(array, cv2.IMREAD_COLOR)
 
     if image is None:
-        return {"ok": False, "reason": "unreadable image"}
+        return None, None
 
-    height, width = image.shape[:2]
     rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     result = _hands.process(rgb)
 
     if not result.multi_hand_landmarks:
+        return image, None
+
+    return image, result.multi_hand_landmarks[0].landmark
+
+
+def analyse(image_bytes):
+    image, landmarks = _landmarks(image_bytes)
+
+    if image is None:
+        return {"ok": False, "reason": "unreadable image"}
+
+    if landmarks is None:
         return {"ok": False, "reason": "no hand found"}
 
-    landmarks = result.multi_hand_landmarks[0].landmark
+    height, width = image.shape[:2]
+
     xs = [lm.x for lm in landmarks]
     ys = [lm.y for lm in landmarks]
 
@@ -55,4 +79,43 @@ def analyse(image_bytes):
         "centre": [round(centre_x, 3), round(centre_y, 3)],
         "sharpness": round(sharpness, 1),
         "size": [width, height],
+    }
+
+
+def measure(image_bytes):
+    image, landmarks = _landmarks(image_bytes)
+
+    if image is None:
+        return {"ok": False, "reason": "unreadable image"}
+
+    if landmarks is None:
+        return {"ok": False, "reason": "no hand found"}
+
+    palm_width = _distance(landmarks[INDEX_MCP], landmarks[PINKY_MCP])
+    palm_length = _distance(landmarks[WRIST], landmarks[MIDDLE_MCP])
+    finger_length = _distance(landmarks[MIDDLE_MCP], landmarks[MIDDLE_TIP])
+
+    if palm_length == 0:
+        return {"ok": False, "reason": "degenerate landmarks"}
+
+    palm_ratio = palm_width / palm_length
+    finger_ratio = finger_length / palm_length
+
+    square_palm = palm_ratio >= 0.95
+    long_fingers = finger_ratio >= 1.0
+
+    if square_palm and not long_fingers:
+        shape = "earth"
+    elif square_palm and long_fingers:
+        shape = "air"
+    elif not square_palm and not long_fingers:
+        shape = "fire"
+    else:
+        shape = "water"
+
+    return {
+        "ok": True,
+        "shape": shape,
+        "palm_ratio": round(palm_ratio, 3),
+        "finger_ratio": round(finger_ratio, 3),
     }
