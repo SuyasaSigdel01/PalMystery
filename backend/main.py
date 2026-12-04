@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from db import Base, User, engine, get_db
 from jyotish import moon_rashi
+from palm import read_palm
 from rashifal import get_for_date
 
 SECRET_KEY = "dev-secret-change-me"
@@ -153,3 +154,13 @@ def rashifal(date: str = None, db: Session = Depends(get_db)):
             {"rashi": r.rashi, "ne": r.text_ne, "en": r.text_en} for r in rows
         ],
     }
+
+@app.post("/read-palm")
+async def read_palm_endpoint(file: UploadFile = File(...)):
+    content = await file.read()
+
+    measurement = measure(content)
+    if not measurement["ok"]:
+        raise HTTPException(status_code=400, detail=measurement["reason"])
+
+    return {"measurement": measurement, "reading": read_palm(measurement)}
