@@ -2,11 +2,12 @@
 
 import bcrypt
 import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from db import Base, User, engine, get_db
+from hands import analyse, measure
 from jyotish import moon_rashi
 from palm import read_palm
 from rashifal import get_for_date
