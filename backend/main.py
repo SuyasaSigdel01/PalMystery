@@ -55,6 +55,60 @@ def nepal_today() -> str:
     return datetime.now(NEPAL_TZ).strftime("%Y-%m-%d")
 
 
+def parse_birth_time(value):
+    if not value:
+        return None
+
+    text = value.strip().lower().replace(".", ":")
+
+    suffix = None
+    for marker in ("am", "pm"):
+        if text.endswith(marker):
+            suffix = marker
+            text = text[: -len(marker)].strip()
+
+    if ":" in text:
+        parts = text.split(":")
+    elif len(text) == 4 and text.isdigit():
+        parts = [text[:2], text[2:]]
+    else:
+        return None
+
+    if len(parts) != 2:
+        return None
+
+    try:
+        hour = int(parts[0])
+        minute = int(parts[1])
+    except ValueError:
+        return None
+
+    if suffix == "pm" and hour < 12:
+        hour = hour + 12
+    if suffix == "am" and hour == 12:
+        hour = 0
+
+    if hour < 0 or hour > 23 or minute < 0 or minute > 59:
+        return None
+
+    return hour, minute
+
+
+def parse_birth_date(value):
+    if not value:
+        return None
+
+    try:
+        parts = [int(p) for p in value.strip().split("-")]
+    except ValueError:
+        return None
+
+    if len(parts) != 3:
+        return None
+
+    return parts[0], parts[1], parts[2]
+
+
 def get_current_user(
     authorization: str = Header(None), db: Session = Depends(get_db)
 ) -> User:
@@ -76,14 +130,14 @@ def get_current_user(
 
 
 def rashi_for(user: User):
-    if not user.birth_date or not user.birth_time:
+    date_parts = parse_birth_date(user.birth_date)
+    time_parts = parse_birth_time(user.birth_time)
+
+    if not date_parts or not time_parts:
         return None
 
-    try:
-        year, month, day = [int(p) for p in user.birth_date.split("-")]
-        hour, minute = [int(p) for p in user.birth_time.split(":")]
-    except ValueError:
-        return None
+    year, month, day = date_parts
+    hour, minute = time_parts
 
     return moon_rashi(year, month, day, hour, minute)
 
@@ -132,6 +186,16 @@ def update_profile(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not parse_birth_date(details.birth_date):
+        raise HTTPException(
+            status_code=400, detail="Birth date must look like 2005-09-25"
+        )
+
+    if not parse_birth_time(details.birth_time):
+        raise HTTPException(
+            status_code=400, detail="Birth time must look like 04:30 or 4:30 am"
+        )
+
     user.birth_date = details.birth_date
     user.birth_time = details.birth_time
     user.birth_place = details.birth_place
@@ -160,6 +224,19 @@ def rashifal(date: str = None, db: Session = Depends(get_db)):
         ],
     }
 
+
+@app.post("/detect-hand")
+async def detect_hand(file: UploadFile = File(...)):
+    content = await file.read()
+    return analyse(content)
+
+
+@app.post("/measure-hand")
+async def measure_hand(file: UploadFile = File(...)):
+    content = await file.read()
+    return measure(content)
+
+
 @app.post("/read-palm")
 async def read_palm_endpoint(file: UploadFile = File(...)):
     content = await file.read()
@@ -169,4 +246,3 @@ async def read_palm_endpoint(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=measurement["reason"])
 
     return {"measurement": measurement, "reading": read_palm(measurement)}
-
