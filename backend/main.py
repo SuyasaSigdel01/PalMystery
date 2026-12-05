@@ -1,4 +1,5 @@
-﻿from datetime import datetime, timedelta, timezone
+﻿import base64
+from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
@@ -33,6 +34,11 @@ class BirthDetails(BaseModel):
     birth_place: str = None
     latitude: float = None
     longitude: float = None
+
+
+class ImagePayload(BaseModel):
+    image: str
+    token: str = None
 
 
 def hash_password(password: str) -> str:
@@ -109,14 +115,7 @@ def parse_birth_date(value):
     return parts[0], parts[1], parts[2]
 
 
-def get_current_user(
-    authorization: str = Header(None), db: Session = Depends(get_db)
-) -> User:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing token")
-
-    token = authorization.split(" ", 1)[1]
-
+def user_from_token(token: str, db: Session) -> User:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.PyJWTError:
@@ -127,6 +126,15 @@ def get_current_user(
         raise HTTPException(status_code=401, detail="User not found")
 
     return user
+
+
+def get_current_user(
+    authorization: str = Header(None), db: Session = Depends(get_db)
+) -> User:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing token")
+
+    return user_from_token(authorization.split(" ", 1)[1], db)
 
 
 def rashi_for(user: User):
@@ -226,9 +234,8 @@ def rashifal(date: str = None, db: Session = Depends(get_db)):
 
 
 @app.post("/detect-hand")
-async def detect_hand(file: UploadFile = File(...)):
-    content = await file.read()
-    return analyse(content)
+def detect_hand(payload: ImagePayload):
+    return analyse(base64.b64decode(payload.image))
 
 
 @app.post("/measure-hand")
@@ -238,12 +245,13 @@ async def measure_hand(file: UploadFile = File(...)):
 
 
 @app.post("/read-palm")
-async def read_palm_endpoint(
-    file: UploadFile = File(...),
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    content = await file.read()
+def read_palm_endpoint(payload: ImagePayload, db: Session = Depends(get_db)):
+    if not payload.token:
+        raise HTTPException(status_code=401, detail="Missing token")
+
+    user = user_from_token(payload.token, db)
+
+    content = base64.b64decode(payload.image)
 
     measurement = measure(content)
     if not measurement["ok"]:

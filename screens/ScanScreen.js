@@ -41,23 +41,20 @@ export default function ScanScreen({ token }) {
     setAuto(false);
     streakRef.current = 0;
 
-    const shot = await cameraRef.current.takePictureAsync({ quality: 0.8 });
+    const shot = await cameraRef.current.takePictureAsync({
+      quality: 0.7,
+      base64: true,
+    });
+
     setPhoto(shot.uri);
     setStatus('Reading your palm');
     setBusy(true);
 
     try {
-      const form = new FormData();
-      form.append('file', {
-        uri: shot.uri,
-        name: 'palm.jpg',
-        type: 'image/jpeg',
-      });
-
       const res = await fetch(API_URL + '/read-palm', {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + token },
-        body: form,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: shot.base64, token: token }),
       });
       const data = await res.json();
 
@@ -69,7 +66,7 @@ export default function ScanScreen({ token }) {
       setReading(data);
       setStatus('');
     } catch (err) {
-      setStatus('Cannot reach server');
+      setStatus('Error: ' + String(err));
     } finally {
       setBusy(false);
     }
@@ -85,19 +82,14 @@ export default function ScanScreen({ token }) {
     try {
       const frame = await cameraRef.current.takePictureAsync({
         quality: 0.3,
+        base64: true,
         skipProcessing: true,
-      });
-
-      const form = new FormData();
-      form.append('file', {
-        uri: frame.uri,
-        name: 'frame.jpg',
-        type: 'image/jpeg',
       });
 
       const res = await fetch(API_URL + '/detect-hand', {
         method: 'POST',
-        body: form,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: frame.base64 }),
       });
       const data = await res.json();
 
@@ -112,7 +104,7 @@ export default function ScanScreen({ token }) {
         streakRef.current = 0;
       }
     } catch (err) {
-      setStatus('Cannot reach server');
+      setStatus('Error: ' + String(err));
     } finally {
       busyRef.current = false;
     }
@@ -153,9 +145,7 @@ export default function ScanScreen({ token }) {
 
         {reading ? (
           <View style={styles.readingBox}>
-            <Text style={styles.shape}>
-              {reading.measurement.shape} hand
-            </Text>
+            <Text style={styles.shape}>{reading.measurement.shape} hand</Text>
             <Text style={styles.ratios}>
               palm {reading.measurement.palm_ratio} · fingers{' '}
               {reading.measurement.finger_ratio}
@@ -226,6 +216,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     marginVertical: 8,
+    textAlign: 'center',
   },
   controls: {
     padding: 16,
@@ -281,4 +272,3 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 });
-
