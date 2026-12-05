@@ -147,7 +147,11 @@ def update_profile(
 @app.get("/rashifal")
 def rashifal(date: str = None, db: Session = Depends(get_db)):
     day = date or nepal_today()
-    rows = get_for_date(db, day)
+
+    try:
+        rows = get_for_date(db, day)
+    except Exception:
+        return {"date": day, "readings": [], "error": "Rashifal not ready yet"}
 
     return {
         "date": day,
@@ -165,3 +169,4 @@ async def read_palm_endpoint(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=measurement["reason"])
 
     return {"measurement": measurement, "reading": read_palm(measurement)}
+
