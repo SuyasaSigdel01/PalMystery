@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from db import Base, Reading, User, engine, get_db
-from hands import analyse, measure
+from hands import analyse, measure, measure_many
 from jyotish import moon_rashi
 from palm import read_palm
 from rashifal import get_for_date
@@ -37,7 +37,8 @@ class BirthDetails(BaseModel):
 
 
 class ImagePayload(BaseModel):
-    image: str
+    image: str = None
+    images: list = None
     token: str = None
 
 
@@ -251,9 +252,13 @@ def read_palm_endpoint(payload: ImagePayload, db: Session = Depends(get_db)):
 
     user = user_from_token(payload.token, db)
 
-    content = base64.b64decode(payload.image)
+    raw = payload.images or ([payload.image] if payload.image else [])
+    if not raw:
+        raise HTTPException(status_code=400, detail="No image supplied")
 
-    measurement = measure(content)
+    frames = [base64.b64decode(item) for item in raw]
+
+    measurement = measure_many(frames)
     if not measurement["ok"]:
         raise HTTPException(status_code=400, detail=measurement["reason"])
 
@@ -299,3 +304,5 @@ def list_readings(
             for r in rows
         ]
     }
+
+
