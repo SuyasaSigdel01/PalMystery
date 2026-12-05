@@ -15,7 +15,7 @@ import { API_URL } from '../config';
 const INTERVAL_MS = 900;
 const STREAK_NEEDED = 3;
 
-export default function ScanScreen() {
+export default function ScanScreen({ token }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [photo, setPhoto] = useState(null);
   const [reading, setReading] = useState(null);
@@ -56,6 +56,7 @@ export default function ScanScreen() {
 
       const res = await fetch(API_URL + '/read-palm', {
         method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
         body: form,
       });
       const data = await res.json();
@@ -280,3 +281,4 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 });
+

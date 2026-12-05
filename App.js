@@ -15,18 +15,10 @@ import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 
 import ScanScreen from './screens/ScanScreen';
+import ReadingsScreen from './screens/ReadingsScreen';
 import { API_URL, TOKEN_KEY } from './config';
 
 const Tab = createBottomTabNavigator();
-
-function Placeholder({ title }) {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>{title}</Text>
-      <StatusBar style="auto" />
-    </View>
-  );
-}
 
 function HomeScreen({ token }) {
   const [data, setData] = useState(null);
@@ -119,10 +111,6 @@ function HomeScreen({ token }) {
   );
 }
 
-function ReadingsScreen() {
-  return <Placeholder title="Readings" />;
-}
-
 function ProfileScreen({ token, onLogout }) {
   const [profile, setProfile] = useState(null);
   const [birthDate, setBirthDate] = useState('');
@@ -187,13 +175,13 @@ function ProfileScreen({ token, onLogout }) {
       </Text>
       <TextInput
         style={styles.input}
-        placeholder="Birth date, e.g. 1998-04-23"
+        placeholder="Birth date, e.g. 2005-09-25"
         value={birthDate}
         onChangeText={setBirthDate}
       />
       <TextInput
         style={styles.input}
-        placeholder="Birth time, e.g. 14:30"
+        placeholder="Birth time, e.g. 04:30 or 4:30 am"
         value={birthTime}
         onChangeText={setBirthTime}
       />
@@ -374,8 +362,12 @@ export default function App() {
         <Tab.Screen name="Home">
           {() => <HomeScreen token={token} />}
         </Tab.Screen>
-        <Tab.Screen name="Scan" component={ScanScreen} />
-        <Tab.Screen name="Readings" component={ReadingsScreen} />
+        <Tab.Screen name="Scan">
+          {() => <ScanScreen token={token} />}
+        </Tab.Screen>
+        <Tab.Screen name="Readings">
+          {() => <ReadingsScreen token={token} />}
+        </Tab.Screen>
         <Tab.Screen name="Profile">
           {() => <ProfileScreen token={token} onLogout={handleLogout} />}
         </Tab.Screen>
