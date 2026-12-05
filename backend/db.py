@@ -35,6 +35,19 @@ class DailyRashifal(Base):
     text_en = Column(Text, nullable=False)
 
 
+class Reading(Base):
+    __tablename__ = "readings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, index=True, nullable=False)
+    created_at = Column(String, nullable=False)
+    shape = Column(String, nullable=False)
+    palm_ratio = Column(Float, nullable=False)
+    finger_ratio = Column(Float, nullable=False)
+    text_ne = Column(Text, nullable=False)
+    text_en = Column(Text, nullable=False)
+
+
 def get_db():
     db = SessionLocal()
     try:

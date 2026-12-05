@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from db import Base, User, engine, get_db
+from db import Base, Reading, User, engine, get_db
 from hands import analyse, measure
 from jyotish import moon_rashi
 from palm import read_palm
@@ -238,11 +238,56 @@ async def measure_hand(file: UploadFile = File(...)):
 
 
 @app.post("/read-palm")
-async def read_palm_endpoint(file: UploadFile = File(...)):
+async def read_palm_endpoint(
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     content = await file.read()
 
     measurement = measure(content)
     if not measurement["ok"]:
         raise HTTPException(status_code=400, detail=measurement["reason"])
 
-    return {"measurement": measurement, "reading": read_palm(measurement)}
+    reading = read_palm(measurement)
+
+    row = Reading(
+        user_id=user.id,
+        created_at=datetime.now(NEPAL_TZ).strftime("%Y-%m-%d %H:%M"),
+        shape=measurement["shape"],
+        palm_ratio=measurement["palm_ratio"],
+        finger_ratio=measurement["finger_ratio"],
+        text_ne=reading["ne"],
+        text_en=reading["en"],
+    )
+    db.add(row)
+    db.commit()
+
+    return {"measurement": measurement, "reading": reading}
+
+
+@app.get("/readings")
+def list_readings(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    rows = (
+        db.query(Reading)
+        .filter(Reading.user_id == user.id)
+        .order_by(Reading.id.desc())
+        .all()
+    )
+
+    return {
+        "readings": [
+            {
+                "id": r.id,
+                "created_at": r.created_at,
+                "shape": r.shape,
+                "palm_ratio": r.palm_ratio,
+                "finger_ratio": r.finger_ratio,
+                "ne": r.text_ne,
+                "en": r.text_en,
+            }
+            for r in rows
+        ]
+    }
