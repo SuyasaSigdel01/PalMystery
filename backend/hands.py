@@ -19,12 +19,28 @@ MIN_SHARPNESS = 60.0
 WRIST = 0
 INDEX_MCP = 5
 MIDDLE_MCP = 9
-MIDDLE_TIP = 12
 PINKY_MCP = 17
+INDEX_TIP = 8
+PINKY_TIP = 20
+
+FINGERS = {
+    "thumb": [1, 2, 3, 4],
+    "index": [5, 6, 7, 8],
+    "middle": [9, 10, 11, 12],
+    "ring": [13, 14, 15, 16],
+    "pinky": [17, 18, 19, 20],
+}
 
 
 def _distance(a, b):
     return math.hypot(a.x - b.x, a.y - b.y)
+
+
+def _chain_length(landmarks, indices):
+    total = 0.0
+    for first, second in zip(indices, indices[1:]):
+        total = total + _distance(landmarks[first], landmarks[second])
+    return total
 
 
 def _landmarks(image_bytes):
@@ -93,13 +109,18 @@ def measure(image_bytes):
 
     palm_width = _distance(landmarks[INDEX_MCP], landmarks[PINKY_MCP])
     palm_length = _distance(landmarks[WRIST], landmarks[MIDDLE_MCP])
-    finger_length = _distance(landmarks[MIDDLE_MCP], landmarks[MIDDLE_TIP])
 
-    if palm_length == 0:
+    if palm_length == 0 or palm_width == 0:
         return {"ok": False, "reason": "degenerate landmarks"}
 
+    lengths = {}
+    for name, indices in FINGERS.items():
+        lengths[name] = _chain_length(landmarks, indices) / palm_length
+
     palm_ratio = palm_width / palm_length
-    finger_ratio = finger_length / palm_length
+    finger_ratio = lengths["middle"]
+    index_to_ring = lengths["index"] / lengths["ring"] if lengths["ring"] else 0
+    spread = _distance(landmarks[INDEX_TIP], landmarks[PINKY_TIP]) / palm_width
 
     square_palm = palm_ratio >= 0.95
     long_fingers = finger_ratio >= 1.0
@@ -118,4 +139,10 @@ def measure(image_bytes):
         "shape": shape,
         "palm_ratio": round(palm_ratio, 3),
         "finger_ratio": round(finger_ratio, 3),
+        "thumb_ratio": round(lengths["thumb"], 3),
+        "index_ratio": round(lengths["index"], 3),
+        "ring_ratio": round(lengths["ring"], 3),
+        "pinky_ratio": round(lengths["pinky"], 3),
+        "index_to_ring": round(index_to_ring, 3),
+        "spread": round(spread, 3),
     }
