@@ -23,17 +23,64 @@ SHAPE_NOTES = {
     "water": "longer palm with longer fingers; traditionally read as sensitive, imaginative and intuitive",
 }
 
+
+def describe(m):
+    traits = []
+
+    if m["index_to_ring"] < 0.97:
+        traits.append(
+            "index finger clearly shorter than the ring finger; traditionally read as drive and competitiveness"
+        )
+    elif m["index_to_ring"] > 1.03:
+        traits.append(
+            "index finger longer than the ring finger; traditionally read as leadership and self-assurance"
+        )
+    else:
+        traits.append(
+            "index and ring fingers almost equal; traditionally read as balance between ambition and patience"
+        )
+
+    if m["thumb_ratio"] > 0.85:
+        traits.append(
+            "a long thumb; traditionally read as willpower and determination"
+        )
+    elif m["thumb_ratio"] < 0.65:
+        traits.append(
+            "a short thumb; traditionally read as acting on feeling rather than planning"
+        )
+
+    if m["spread"] > 1.6:
+        traits.append(
+            "fingers held wide apart; traditionally read as openness and independence"
+        )
+    elif m["spread"] < 1.2:
+        traits.append(
+            "fingers held close together; traditionally read as caution and privacy"
+        )
+
+    if m["pinky_ratio"] > 0.80:
+        traits.append(
+            "a long little finger; traditionally read as ease with words and persuasion"
+        )
+
+    return traits
+
+
 PROMPT = """You are writing a palm reading for a Nepali palmistry app.
 
-What was actually measured from the photograph:
-- hand shape: {shape}
-- palm width divided by palm length: {palm_ratio}
-- middle finger length divided by palm length: {finger_ratio}
+What was measured from this photograph, as ratios against palm length:
 
-Traditional palmistry meaning of this hand shape: {note}
+- hand shape: {shape} ({note})
+- middle finger {finger_ratio}, index {index_ratio}, ring {ring_ratio}, little {pinky_ratio}, thumb {thumb_ratio}
+- index to ring ratio {index_to_ring}
+- finger spread {spread}
 
-Write a reading of 4 or 5 sentences based only on the hand shape above.
-Name the shape. Keep it warm and general.
+Traditional meanings of what was found in this particular hand:
+{traits}
+
+Write a reading of 5 or 6 sentences that reflects THIS hand specifically.
+Refer to at least three of the measured features above by name, so that a
+different hand would produce a different reading. Keep it warm and general.
 
 Rules:
 - Never predict death, illness, pregnancy or any medical outcome.
@@ -50,13 +97,19 @@ Return JSON in exactly this shape:
 
 
 def read_palm(measurement):
-    shape = measurement["shape"]
+    traits = describe(measurement)
 
     prompt = PROMPT.format(
-        shape=shape,
-        palm_ratio=measurement["palm_ratio"],
+        shape=measurement["shape"],
+        note=SHAPE_NOTES[measurement["shape"]],
         finger_ratio=measurement["finger_ratio"],
-        note=SHAPE_NOTES[shape],
+        index_ratio=measurement["index_ratio"],
+        ring_ratio=measurement["ring_ratio"],
+        pinky_ratio=measurement["pinky_ratio"],
+        thumb_ratio=measurement["thumb_ratio"],
+        index_to_ring=measurement["index_to_ring"],
+        spread=measurement["spread"],
+        traits="\n".join("- " + t for t in traits),
     )
 
     last_error = None
