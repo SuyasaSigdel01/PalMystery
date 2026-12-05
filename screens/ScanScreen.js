@@ -14,6 +14,8 @@ import { API_URL } from '../config';
 
 const INTERVAL_MS = 900;
 const STREAK_NEEDED = 3;
+const FRAMES = 3;
+const FRAME_GAP_MS = 250;
 
 export default function ScanScreen({ token }) {
   const [permission, requestPermission] = useCameraPermissions();
@@ -40,21 +42,37 @@ export default function ScanScreen({ token }) {
   async function capture() {
     setAuto(false);
     streakRef.current = 0;
-
-    const shot = await cameraRef.current.takePictureAsync({
-      quality: 0.7,
-      base64: true,
-    });
-
-    setPhoto(shot.uri);
-    setStatus('Reading your palm');
+    setStatus('Hold still');
     setBusy(true);
 
+    const frames = [];
+    let firstUri = null;
+
     try {
+      for (let i = 0; i < FRAMES; i++) {
+        const shot = await cameraRef.current.takePictureAsync({
+          quality: 0.6,
+          base64: true,
+        });
+
+        if (!firstUri) {
+          firstUri = shot.uri;
+          setPhoto(shot.uri);
+        }
+
+        frames.push(shot.base64);
+
+        if (i < FRAMES - 1) {
+          await new Promise((resolve) => setTimeout(resolve, FRAME_GAP_MS));
+        }
+      }
+
+      setStatus('Reading your palm');
+
       const res = await fetch(API_URL + '/read-palm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: shot.base64, token: token }),
+        body: JSON.stringify({ images: frames, token: token }),
       });
       const data = await res.json();
 
@@ -136,6 +154,8 @@ export default function ScanScreen({ token }) {
   }
 
   if (photo) {
+    const m = reading ? reading.measurement : null;
+
     return (
       <ScrollView contentContainerStyle={styles.result}>
         <Image source={{ uri: photo }} style={styles.preview} />
@@ -145,10 +165,11 @@ export default function ScanScreen({ token }) {
 
         {reading ? (
           <View style={styles.readingBox}>
-            <Text style={styles.shape}>{reading.measurement.shape} hand</Text>
+            <Text style={styles.shape}>{m.shape} hand</Text>
             <Text style={styles.ratios}>
-              palm {reading.measurement.palm_ratio} · fingers{' '}
-              {reading.measurement.finger_ratio}
+              palm {m.palm_ratio} (±{m.palm_ratio_spread}) · fingers{' '}
+              {m.finger_ratio} (±{m.finger_ratio_spread}) · {m.frames_used}/
+              {m.frames_sent} frames
             </Text>
 
             <View style={styles.row}>
@@ -190,13 +211,8 @@ export default function ScanScreen({ token }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    backgroundColor: '#000',
-  },
-  camera: {
-    flex: 1,
-  },
+  wrap: { flex: 1, backgroundColor: '#000' },
+  camera: { flex: 1 },
   overlay: {
     position: 'absolute',
     top: 60,
@@ -237,11 +253,7 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 40,
   },
-  body: {
-    fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 16,
-  },
+  body: { fontSize: 14, lineHeight: 21, marginBottom: 16 },
   preview: {
     width: 220,
     height: 293,
@@ -256,19 +268,7 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 16,
   },
-  shape: {
-    fontSize: 18,
-    fontWeight: '600',
-    textTransform: 'capitalize',
-  },
-  ratios: {
-    fontSize: 12,
-    color: '#888',
-    marginBottom: 8,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 16,
-    marginBottom: 12,
-  },
+  shape: { fontSize: 18, fontWeight: '600', textTransform: 'capitalize' },
+  ratios: { fontSize: 12, color: '#888', marginBottom: 8 },
+  row: { flexDirection: 'row', gap: 16, marginBottom: 12 },
 });
