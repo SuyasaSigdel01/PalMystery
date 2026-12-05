@@ -57,7 +57,6 @@ export default function ScanScreen({ token }) {
 
         if (!firstUri) {
           firstUri = shot.uri;
-          setPhoto(shot.uri);
         }
 
         frames.push(shot.base64);
@@ -67,6 +66,7 @@ export default function ScanScreen({ token }) {
         }
       }
 
+      setPhoto(firstUri);
       setStatus('Reading your palm');
 
       const res = await fetch(API_URL + '/read-palm', {
@@ -272,3 +272,5 @@ const styles = StyleSheet.create({
   ratios: { fontSize: 12, color: '#888', marginBottom: 8 },
   row: { flexDirection: 'row', gap: 16, marginBottom: 12 },
 });
+
+
