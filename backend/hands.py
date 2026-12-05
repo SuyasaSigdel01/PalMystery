@@ -1,4 +1,5 @@
 ﻿import math
+import statistics
 
 import cv2
 import mediapipe as mp
@@ -31,6 +32,17 @@ FINGERS = {
     "pinky": [17, 18, 19, 20],
 }
 
+NUMERIC = [
+    "palm_ratio",
+    "finger_ratio",
+    "thumb_ratio",
+    "index_ratio",
+    "ring_ratio",
+    "pinky_ratio",
+    "index_to_ring",
+    "spread",
+]
+
 
 def _distance(a, b):
     return math.hypot(a.x - b.x, a.y - b.y)
@@ -41,6 +53,19 @@ def _chain_length(landmarks, indices):
     for first, second in zip(indices, indices[1:]):
         total = total + _distance(landmarks[first], landmarks[second])
     return total
+
+
+def _shape_from(palm_ratio, finger_ratio):
+    square_palm = palm_ratio >= 0.95
+    long_fingers = finger_ratio >= 1.0
+
+    if square_palm and not long_fingers:
+        return "earth"
+    if square_palm and long_fingers:
+        return "air"
+    if not square_palm and not long_fingers:
+        return "fire"
+    return "water"
 
 
 def _landmarks(image_bytes):
@@ -122,21 +147,9 @@ def measure(image_bytes):
     index_to_ring = lengths["index"] / lengths["ring"] if lengths["ring"] else 0
     spread = _distance(landmarks[INDEX_TIP], landmarks[PINKY_TIP]) / palm_width
 
-    square_palm = palm_ratio >= 0.95
-    long_fingers = finger_ratio >= 1.0
-
-    if square_palm and not long_fingers:
-        shape = "earth"
-    elif square_palm and long_fingers:
-        shape = "air"
-    elif not square_palm and not long_fingers:
-        shape = "fire"
-    else:
-        shape = "water"
-
     return {
         "ok": True,
-        "shape": shape,
+        "shape": _shape_from(palm_ratio, finger_ratio),
         "palm_ratio": round(palm_ratio, 3),
         "finger_ratio": round(finger_ratio, 3),
         "thumb_ratio": round(lengths["thumb"], 3),
@@ -146,3 +159,25 @@ def measure(image_bytes):
         "index_to_ring": round(index_to_ring, 3),
         "spread": round(spread, 3),
     }
+
+
+def measure_many(images):
+    if not images:
+        return {"ok": False, "reason": "no images"}
+
+    results = [measure(image) for image in images]
+    good = [r for r in results if r.get("ok")]
+
+    if not good:
+        return results[0]
+
+    merged = {"ok": True, "frames_used": len(good), "frames_sent": len(results)}
+
+    for key in NUMERIC:
+        values = [r[key] for r in good]
+        merged[key] = round(statistics.median(values), 3)
+        merged[key + "_spread"] = round(max(values) - min(values), 3)
+
+    merged["shape"] = _shape_from(merged["palm_ratio"], merged["finger_ratio"])
+
+    return merged
