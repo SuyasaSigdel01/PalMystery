@@ -9,7 +9,12 @@ load_dotenv()
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
-MODEL = "gemini-3.7-flash"
+MODELS = [
+    "gemini-3.5-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-2.5-flash",
+]
 
 SHAPE_NOTES = {
     "earth": "square palm with shorter fingers; traditionally read as practical, steady and grounded",
@@ -54,10 +59,19 @@ def read_palm(measurement):
         note=SHAPE_NOTES[shape],
     )
 
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
-    )
+    last_error = None
 
-    return json.loads(response.text)
+    for model in MODELS:
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json"
+                ),
+            )
+            return json.loads(response.text)
+        except Exception as exc:
+            last_error = exc
+
+    raise last_error
