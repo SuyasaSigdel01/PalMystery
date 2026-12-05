@@ -1,5 +1,13 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, Image, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Button,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 
 import { API_URL } from '../config';
@@ -10,8 +18,11 @@ const STREAK_NEEDED = 3;
 export default function ScanScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [photo, setPhoto] = useState(null);
+  const [reading, setReading] = useState(null);
+  const [lang, setLang] = useState('ne');
   const [status, setStatus] = useState('Tap auto-capture, then show your palm');
   const [auto, setAuto] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const cameraRef = useRef(null);
   const busyRef = useRef(false);
@@ -32,7 +43,35 @@ export default function ScanScreen() {
 
     const shot = await cameraRef.current.takePictureAsync({ quality: 0.8 });
     setPhoto(shot.uri);
-    setStatus('Captured');
+    setStatus('Reading your palm');
+    setBusy(true);
+
+    try {
+      const form = new FormData();
+      form.append('file', {
+        uri: shot.uri,
+        name: 'palm.jpg',
+        type: 'image/jpeg',
+      });
+
+      const res = await fetch(API_URL + '/read-palm', {
+        method: 'POST',
+        body: form,
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setStatus(data.detail || 'Could not read that palm');
+        return;
+      }
+
+      setReading(data);
+      setStatus('');
+    } catch (err) {
+      setStatus('Cannot reach server');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function checkFrame() {
@@ -78,6 +117,12 @@ export default function ScanScreen() {
     }
   }
 
+  function reset() {
+    setPhoto(null);
+    setReading(null);
+    setStatus('Tap auto-capture, then show your palm');
+  }
+
   if (!permission) {
     return (
       <View style={styles.center}>
@@ -99,10 +144,35 @@ export default function ScanScreen() {
 
   if (photo) {
     return (
-      <View style={styles.center}>
+      <ScrollView contentContainerStyle={styles.result}>
         <Image source={{ uri: photo }} style={styles.preview} />
-        <Button title="Retake" onPress={() => setPhoto(null)} />
-      </View>
+
+        {busy ? <ActivityIndicator /> : null}
+        {status ? <Text style={styles.status2}>{status}</Text> : null}
+
+        {reading ? (
+          <View style={styles.readingBox}>
+            <Text style={styles.shape}>
+              {reading.measurement.shape} hand
+            </Text>
+            <Text style={styles.ratios}>
+              palm {reading.measurement.palm_ratio} · fingers{' '}
+              {reading.measurement.finger_ratio}
+            </Text>
+
+            <View style={styles.row}>
+              <Button title="Nepali" onPress={() => setLang('ne')} />
+              <Button title="English" onPress={() => setLang('en')} />
+            </View>
+
+            <Text style={styles.body}>
+              {lang === 'ne' ? reading.reading.ne : reading.reading.en}
+            </Text>
+          </View>
+        ) : null}
+
+        <Button title="Scan again" onPress={reset} />
+      </ScrollView>
     );
   }
 
@@ -151,6 +221,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     fontSize: 14,
   },
+  status2: {
+    fontSize: 14,
+    color: '#666',
+    marginVertical: 8,
+  },
   controls: {
     padding: 16,
     backgroundColor: '#000',
@@ -164,16 +239,44 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
+  result: {
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    padding: 20,
+    paddingTop: 40,
+  },
   body: {
     fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
+    lineHeight: 21,
     marginBottom: 16,
   },
   preview: {
-    width: 280,
-    height: 373,
+    width: 220,
+    height: 293,
     resizeMode: 'contain',
     marginBottom: 16,
+  },
+  readingBox: {
+    width: '100%',
+    borderWidth: 1,
+    borderColor: '#eee',
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 16,
+  },
+  shape: {
+    fontSize: 18,
+    fontWeight: '600',
+    textTransform: 'capitalize',
+  },
+  ratios: {
+    fontSize: 12,
+    color: '#888',
+    marginBottom: 8,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: 12,
   },
 });
